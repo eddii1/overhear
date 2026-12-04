@@ -1,0 +1,16 @@
+{
+  "name": "overhear",
+  "version": "0.1.0",
+  "description": "Read, search and summarize your Overhear meeting transcripts, and start or stop recordings. Needs Overhear.app in /Applications.",
+  "author": { "name": "eddii1", "url": "https://github.com/eddii1" },
+  "homepage": "https://github.com/eddii1/overhear",
+  "repository": "https://github.com/eddii1/overhear",
+  "license": "MIT",
+  "keywords": ["meetings", "transcription", "mcp", "macos"],
+  "mcpServers": {
+    "overhear": {
+      "command": "/Applications/Overhear.app/Contents/MacOS/Overhear",
+      "args": ["--mcp"]
+    }
+  }
+}

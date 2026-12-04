@@ -49,7 +49,7 @@ enum DemoData {
             Segment(role: role, start: at, end: at + max(2, Double(text.split(separator: " ").count) * 0.38),
                     text: text, words: [])
         }
-        let transcript = Transcript(source: "parakeet-tdt-v3", languageHint: nil, segments: segments)
+        let transcript = Transcript(source: ParakeetEngine.source, languageHint: nil, segments: segments)
         let meeting = Meeting(
             id: id, title: s.title, app: s.app, appBundleID: nil, startedAt: start,
             endedAt: start.addingTimeInterval(Double(seconds)), status: .done, error: nil,

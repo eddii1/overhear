@@ -46,6 +46,11 @@ sequenceDiagram
 | Running the model | `Sources/Overhear/Transcription/Transcriber.swift` | `Transcriber` |
 | Speaker echo on the mic | `Sources/Overhear/Transcription/EchoFilter.swift` | `EchoFilter` |
 | Turns and markdown | `Sources/Overhear/Transcription/TranscriptFormatter.swift` | `TranscriptFormatter` |
+| Speech engines (Parakeet, Apple, command) | `Sources/Overhear/Transcription/Engines/` | `SpeechEngine`, `EngineChoice`, `SpeechEngines.make` |
+| MCP server | `Sources/Overhear/Integrations/MCPServer.swift` | `MCPServer.handle(line:)` |
+| After-transcript command | `Sources/Overhear/Support/AfterTranscriptHook.swift` | `AfterTranscriptHook.run` |
+| Shell commands with the login PATH | `Sources/Overhear/Support/Shell.swift` | `Shell.run`, `Shell.loginPath` |
+| Claude Code plugin | `plugins/overhear/`, `.claude-plugin/marketplace.json` | skills `summarize`, `follow-ups`, `recall` |
 | Model install | `Sources/Overhear/Transcription/ModelLocator.swift` | `ModelLocator` |
 | Storage | `Sources/Overhear/Model/MeetingStore.swift` | `MeetingFiles`, `MeetingStore` |
 | Anarlog import, CLI | `Sources/Overhear/App/CommandLineTool.swift` | `AnarlogImporter`, `CommandLineTool` |
@@ -66,6 +71,8 @@ sequenceDiagram
 | 0.6 shared words, 1.5 s slack | `EchoFilter` | On speakers the mic repeats the call. Echo transcribes slightly differently; a reply rarely repeats most of what it answers. |
 | 32 kbit/s AAC | `AudioCompressor` | About 14 MB per hour, enough to listen and re-transcribe. |
 | 60 s per turn, 2 s join | `TranscriptFormatter.turns` | Keeps a timestamp at least every minute. |
+| 300 s per command chunk | `CommandEngine.timeout` | A 28 s chunk should take seconds; this only stops a hung program. |
+| 600 s per hook | `AfterTranscriptHook.timeout` | Enough for a local LLM to summarize a long meeting. |
 
 ## Model
 

@@ -20,6 +20,16 @@ final class Settings: ObservableObject {
     /// Comma-separated ISO codes that restrict the model's languages ("en", "en,it").
     /// Empty lets the model detect the language of each chunk.
     @Published var languageHint: String { didSet { defaults.set(languageHint, forKey: "languageHint") } }
+    /// "parakeet", "apple" or "command"; see `EngineChoice`.
+    @Published var engineID: String { didSet { defaults.set(engineID, forKey: "engine") } }
+    /// The command for the "command" engine, with {input} and optionally {language}.
+    @Published var engineCommand: String { didSet { defaults.set(engineCommand, forKey: "engineCommand") } }
+    /// Shell command run after each finished transcript. Empty: nothing runs.
+    @Published var afterTranscriptCommand: String {
+        didSet { defaults.set(afterTranscriptCommand, forKey: "afterTranscriptCommand") }
+    }
+
+    var engine: EngineChoice { EngineChoice(id: engineID, command: engineCommand) }
 
     // Neutral defaults: the full user name cannot tell first name from surname.
     nonisolated static let defaultMyName = "Me"
@@ -34,6 +44,9 @@ final class Settings: ObservableObject {
             "exportEnabled": false,
             "exportFolder": NSHomeDirectory() + "/Documents",
             "languageHint": "",
+            "engine": EngineChoice.parakeetID,
+            "engineCommand": "",
+            "afterTranscriptCommand": "",
         ])
         myName = defaults.string(forKey: "myName")!
         othersName = defaults.string(forKey: "othersName")!
@@ -42,6 +55,9 @@ final class Settings: ObservableObject {
         exportEnabled = defaults.bool(forKey: "exportEnabled")
         exportFolder = defaults.string(forKey: "exportFolder")!
         languageHint = defaults.string(forKey: "languageHint")!
+        engineID = defaults.string(forKey: "engine")!
+        engineCommand = defaults.string(forKey: "engineCommand")!
+        afterTranscriptCommand = defaults.string(forKey: "afterTranscriptCommand")!
     }
 
     var launchAtLogin: Bool {

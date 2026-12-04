@@ -5,8 +5,10 @@ import SQLite3
 ///
 ///     Overhear --probe-mic                          list apps using the microphone right now
 ///     Overhear --import-anarlog                     copy Anarlog (Hyprnote) meetings into Overhear (idempotent)
-///     Overhear --transcribe MEETING_ID              transcribe one meeting and print the result
+///     Overhear --transcribe MEETING_ID [--engine parakeet|apple|command] [--command CMD] [--language CODES]
+///                                                   transcribe one meeting and print the result
 ///     Overhear --record-test SECONDS                record like the app does and report what each channel got
+///     Overhear --mcp                                MCP server on stdio for Claude and other AI tools
 ///     Overhear --seed-demo                          made-up meetings for screenshots (needs OVERHEAR_HOME)
 ///     Overhear --snapshot DIR                       render every view to PNG
 enum CommandLineTool {
@@ -17,6 +19,8 @@ enum CommandLineTool {
                 probeMic()
             case "--import-anarlog":
                 try AnarlogImporter().run()
+            case "--mcp":
+                MCPServer().serve()
             case "--seed-demo":
                 try DemoData.seed()
             case "--snapshot":
@@ -26,7 +30,10 @@ enum CommandLineTool {
                 try recordTest(seconds: Double(value(after: "--record-test", in: arguments) ?? "5") ?? 5)
             case "--transcribe":
                 guard let id = value(after: "--transcribe", in: arguments) else { throw usage }
-                try transcribe(id, languageHint: value(after: "--language", in: arguments))
+                let engine = EngineChoice(
+                    id: value(after: "--engine", in: arguments) ?? UserDefaults.standard.string(forKey: "engine") ?? "",
+                    command: value(after: "--command", in: arguments) ?? UserDefaults.standard.string(forKey: "engineCommand") ?? "")
+                try transcribe(id, languageHint: value(after: "--language", in: arguments), engine: engine)
             default:
                 throw usage
             }
@@ -38,7 +45,7 @@ enum CommandLineTool {
     }
 
     private static let usage = NSError(domain: "overhear", code: 64, userInfo: [
-        NSLocalizedDescriptionKey: "usage: Overhear [--probe-mic | --import-anarlog | --record-test SECONDS | --seed-demo | --snapshot DIR | --transcribe ID [--language CODES]]",
+        NSLocalizedDescriptionKey: "usage: Overhear [--probe-mic | --import-anarlog | --record-test SECONDS | --mcp | --seed-demo | --snapshot DIR | --transcribe ID [--language CODES] [--engine parakeet|apple|command] [--command CMD]]",
     ])
 
     private static func value(after flag: String, in arguments: [String]) -> String? {
@@ -86,7 +93,7 @@ enum CommandLineTool {
         }
     }
 
-    private static func transcribe(_ id: String, languageHint: String?) throws {
+    private static func transcribe(_ id: String, languageHint: String?, engine: EngineChoice) throws {
         let files = MeetingFiles(root: MeetingFiles.defaultRoot)
         guard let meeting = files.loadAll().first(where: { $0.id == id }) else {
             throw NSError(domain: "overhear", code: 2, userInfo: [NSLocalizedDescriptionKey: "No meeting \(id)"])
@@ -106,7 +113,8 @@ enum CommandLineTool {
             default: break
             }
         }
-        transcriber.enqueue(.init(id: id, folder: files.folder(id), audio: meeting.audio, languageHint: languageHint))
+        transcriber.enqueue(.init(id: id, folder: files.folder(id), audio: meeting.audio, languageHint: languageHint,
+                                   engine: engine))
         done.wait()
         let transcript = try outcome.get()
         let markdown = TranscriptFormatter.markdown(meeting: meeting, transcript: transcript, myName: "Me", othersName: "Call")

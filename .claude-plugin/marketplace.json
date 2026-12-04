@@ -1,0 +1,15 @@
+{
+  "name": "overhear",
+  "description": "Claude Code plugin for Overhear, the local meeting recorder for macOS",
+  "owner": { "name": "eddii1", "url": "https://github.com/eddii1" },
+  "plugins": [
+    {
+      "name": "overhear",
+      "source": "./plugins/overhear",
+      "description": "Read, search and summarize your Overhear meeting transcripts, and start or stop recordings",
+      "version": "0.1.0",
+      "category": "productivity",
+      "tags": ["meetings", "transcription", "macos", "local-first"]
+    }
+  ]
+}

@@ -1,16 +1,16 @@
 import Foundation
-import SpeechKit
 import os
 
-/// Runs the local speech model on finished recordings, one at a time, in the
-/// background. The model (about 1 GB in memory) is loaded for the first job and
-/// released when the queue empties, so it costs nothing between meetings.
+/// Runs the chosen speech engine on finished recordings, one at a time, in the
+/// background. The engine (Parakeet takes about 1 GB in memory) is loaded for the
+/// first job and released when the queue empties, so it costs nothing between meetings.
 final class Transcriber: @unchecked Sendable {
     struct Job: Sendable {
         var id: String
         var folder: URL
         var audio: [AudioSource]
         var languageHint: String?
+        var engine: EngineChoice = .parakeet
     }
 
     enum Event: Sendable {
@@ -21,11 +21,10 @@ final class Transcriber: @unchecked Sendable {
         case status(String?)
     }
 
-    static let sourceName = "parakeet-tdt-v3"
     private static let log = Logger(subsystem: "overhear", category: "Transcriber")
 
     private let queue = DispatchQueue(label: "overhear.transcriber", qos: .utility)
-    private var model: ParakeetASRModel?
+    private var engine: (choice: EngineChoice, instance: SpeechEngine)?
     private let lock = NSLock()
     private var pending = Set<String>()
     private let onEvent: @Sendable (Event) -> Void
@@ -46,8 +45,8 @@ final class Transcriber: @unchecked Sendable {
                 return pending.isEmpty
             }
             if empty {
-                model = nil
-                Self.log.info("Queue empty, speech model released")
+                engine = nil
+                Self.log.info("Queue empty, speech engine released")
             }
         }
     }
@@ -64,21 +63,20 @@ final class Transcriber: @unchecked Sendable {
         onEvent(.status(nil))
     }
 
-    private func loadedModel() throws -> ParakeetASRModel {
-        if let model { return model }
-        let dir = try ModelLocator.ensureInstalled { [onEvent] message in onEvent(.status(message)) }
-        onEvent(.status("Loading the speech model"))
-        let started = Date()
-        let model = try ParakeetASRModel.load(from: dir)
-        Self.log.info("Speech model loaded in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
-        self.model = model
-        onEvent(.status(nil))
-        return model
+    private func loadedEngine(_ choice: EngineChoice) throws -> SpeechEngine {
+        if let engine, engine.choice == choice { return engine.instance }
+        engine = nil
+        let instance = try SpeechEngines.make(choice)
+        try instance.prepare { [onEvent] message in onEvent(.status(message)) }
+        engine = (choice, instance)
+        return instance
     }
 
     private func transcribe(_ job: Job) throws -> Transcript {
-        let model = try loadedModel()
+        let engine = try loadedEngine(job.engine)
         let hint = job.languageHint?.trimmingCharacters(in: .whitespaces)
+        // Parakeet takes the whole hint ("en,it"); the other engines take one language.
+        let language = job.engine == .parakeet ? (hint?.isEmpty == false ? hint : nil) : SpeechEngines.firstLanguage(hint)
         let readers = try job.audio.compactMap { source -> (AudioSource, ChannelReader)? in
             let url = job.folder.appendingPathComponent(source.file)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -98,15 +96,11 @@ final class Transcriber: @unchecked Sendable {
             for chunk in chunks {
                 let samples = try reader.samples(chunk)
                 guard samples.count >= ChannelReader.sampleRate / 4 else { continue }
-                let text = try autoreleasepool {
-                    try model.transcribeAudio(samples, sampleRate: ChannelReader.sampleRate, language: hint?.isEmpty == false ? hint : nil)
-                }
-                let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let output = try engine.transcribe(samples, language: language)
+                let cleaned = output.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if cleaned.rangeOfCharacter(from: .alphanumerics) != nil {
-                    let words = (model.lastWordConfidences ?? []).map { w in
-                        Word(text: w.word,
-                             start: chunk.lowerBound + (w.startTime ?? 0),
-                             end: chunk.lowerBound + (w.endTime ?? w.startTime ?? 0))
+                    let words = output.words.map { w in
+                        Word(text: w.text, start: chunk.lowerBound + w.start, end: chunk.lowerBound + w.end)
                     }
                     let start = words.first?.start ?? chunk.lowerBound
                     let end = max(words.last?.end ?? chunk.upperBound, start)
@@ -119,9 +113,9 @@ final class Transcriber: @unchecked Sendable {
         }
 
         let audioMinutes = totalSeconds / 60
-        Self.log.info("\(job.id): \(audioMinutes, format: .fixed(precision: 1)) min of audio in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
+        Self.log.info("\(job.id) [\(engine.sourceName)]: \(audioMinutes, format: .fixed(precision: 1)) min of audio in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
         segments = EchoFilter.removeEcho(from: segments).sorted { $0.start < $1.start }
-        return Transcript(source: Self.sourceName, languageHint: hint, segments: segments)
+        return Transcript(source: engine.sourceName, languageHint: hint, segments: segments)
     }
 
     enum TranscriberError: Error, LocalizedError {

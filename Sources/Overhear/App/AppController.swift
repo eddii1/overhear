@@ -174,7 +174,8 @@ final class AppController: ObservableObject {
             id: meeting.id,
             folder: store.files.folder(meeting.id),
             audio: meeting.audio,
-            languageHint: settings.languageHint))
+            languageHint: settings.languageHint,
+            engine: settings.engine))
     }
 
     func retranscribe(_ id: String) {
@@ -217,6 +218,7 @@ final class AppController: ObservableObject {
         let files = store.files
         let myName = settings.myName, othersName = settings.othersName
         let exportFolder = settings.exportEnabled ? settings.exportFolder : nil
+        let hook = settings.afterTranscriptCommand.trimmingCharacters(in: .whitespacesAndNewlines)
 
         Task.detached(priority: .utility) {
             var updated = meeting
@@ -239,6 +241,12 @@ final class AppController: ObservableObject {
             await MainActor.run {
                 self.store.update(final)
                 if final.status == .done { self.notifyDone(final) }
+            }
+            if final.status == .done, !hook.isEmpty {
+                let outcome = AfterTranscriptHook.run(hook, meeting: final, files: files)
+                if !outcome.succeeded {
+                    await MainActor.run { self.notifyHookFailed(final, outcome.summary) }
+                }
             }
         }
     }
@@ -318,6 +326,15 @@ final class AppController: ObservableObject {
         content.userInfo = ["meetingID": meeting.id]
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: meeting.id, content: content, trigger: nil))
+    }
+
+    private func notifyHookFailed(_ meeting: Meeting, _ summary: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "After-transcript command failed"
+        content.body = "\(meeting.title): \(summary). Details in hook.log."
+        content.userInfo = ["meetingID": meeting.id]
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: meeting.id + ".hook", content: content, trigger: nil))
     }
 
     // MARK: - Helpers

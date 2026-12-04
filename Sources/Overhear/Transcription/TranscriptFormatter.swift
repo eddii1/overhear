@@ -53,9 +53,9 @@ enum TranscriptFormatter {
             when += "-\(time.string(from: end)) (\(seconds < 60 ? "under 1 min" : Formatters.minutes(seconds)))"
         }
         let app = meeting.app.map { ", \($0)" } ?? ""
-        let source = transcript.source.hasPrefix("parakeet")
-            ? "Local transcription (Parakeet TDT v3)"
-            : "Transcript imported from Anarlog (\(transcript.source))"
+        let source = transcript.source.hasPrefix("anarlog")
+            ? "Transcript imported from Anarlog (\(transcript.source))"
+            : "Local transcription (\(SpeechEngines.displayName(source: transcript.source)))"
 
         var out = "# \(meeting.title)\n\n"
         out += "Overhear meeting \(meeting.id), \(when)\(app). \(source). "
