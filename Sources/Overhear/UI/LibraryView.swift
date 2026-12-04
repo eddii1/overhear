@@ -188,6 +188,7 @@ private struct MeetingDetail: View {
     @State private var loaded = false
     @State private var confirmDelete = false
     @State private var copied = false
+    @State private var editingTitle = false
     @FocusState private var titleFocused: Bool
     @StateObject private var player = MeetingPlayer()
 
@@ -209,7 +210,7 @@ private struct MeetingDetail: View {
             if status == .done { loadTranscript() }
         }
         .onChange(of: meeting.title) { _, newTitle in
-            if !titleFocused { title = newTitle }
+            if !editingTitle { title = newTitle }
         }
         .onDisappear {
             commitTitle()
@@ -268,17 +269,29 @@ private struct MeetingDetail: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Title", text: $title)
-                .textFieldStyle(.plain)
-                .font(.system(size: 20, weight: .semibold))
-                .focused($titleFocused)
-                .onSubmit { commitTitle() }
-                .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
-                .onExitCommand {
-                    title = meeting.title
-                    titleFocused = false
+            // Plain text until clicked: an always-editable field can take keyboard focus
+            // when the window opens, and stray typing would then rename the meeting.
+            Group {
+                if editingTitle {
+                    TextField("Title", text: $title)
+                        .textFieldStyle(.plain)
+                        .focused($titleFocused)
+                        .onAppear { titleFocused = true }
+                        .onSubmit { commitTitle() }
+                        .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
+                        .onExitCommand {
+                            title = meeting.title
+                            editingTitle = false
+                        }
+                } else {
+                    Text(meeting.title)
+                        .lineLimit(1)
+                        .contentShape(Rectangle())
+                        .onTapGesture { beginRename() }
+                        .help("Click to rename")
                 }
-                .help("Click to rename")
+            }
+            .font(.system(size: 20, weight: .semibold))
             Text(info)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
@@ -409,7 +422,14 @@ private struct MeetingDetail: View {
         copied = true
     }
 
+    private func beginRename() {
+        title = meeting.title
+        editingTitle = true
+    }
+
     private func commitTitle() {
+        guard editingTitle else { return }
+        editingTitle = false
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             title = meeting.title

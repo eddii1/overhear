@@ -88,7 +88,7 @@ enum DemoData {
         ]),
         Script(title: "Design review: settings window", app: "Google Chrome", daysAgo: 0, hour: 14, minute: 0, minutes: 41, lines: [
             (.system, 3, "Can you see my screen? This is the new settings window."),
-            (.mic, 8, "Yes. I like that it's one page now. The export section is much clearer."),
+            (.mic, 8, "Yes. Three short tabs are much easier to scan than one long page."),
             (.system, 15, "The open question is the language field. Free text or a picker?"),
             (.mic, 21, "Free text with examples underneath. A picker with twenty-five languages is worse than typing two letters."),
         ]),
