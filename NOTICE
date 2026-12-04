@@ -1,0 +1,14 @@
+Overhear
+Copyright (c) 2026 eddii1. Licensed under the MIT License (see LICENSE).
+
+This product includes software from speech-swift
+(https://github.com/soniqo/speech-swift), commit 55de65a2d9a33800dd9d4f7e3297e3d20dd9b9fe,
+licensed under the Apache License 2.0 (see Sources/SpeechKit/LICENSE-speech-swift).
+The vendored files are in Sources/SpeechKit. Overhear modified them: the model
+loader reads a local folder instead of downloading, the resampler and text-to-speech
+code were removed, and microphone capture was reduced to capture only. Changed
+places are marked "Overhear change".
+
+The speech model is NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), converted to CoreML
+by aufklarer (https://huggingface.co/aufklarer/Parakeet-TDT-v3-CoreML-INT8-30s).
+It is downloaded on first use and is not part of this repository.
