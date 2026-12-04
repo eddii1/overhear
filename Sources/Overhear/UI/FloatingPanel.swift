@@ -15,6 +15,8 @@ final class FloatingPanel<Content: View>: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isMovableByWindowBackground = true
         hidesOnDeactivate = false
+        // Overhear is never the active app during a call; tooltips must still show.
+        allowsToolTipsWhenApplicationIsInactive = true
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true

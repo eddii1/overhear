@@ -34,6 +34,7 @@ final class AppController: ObservableObject {
 
     /// Hooks for the window layer (set by AppDelegate).
     var showLibrary: ((String?) -> Void)?
+    var showSettings: (() -> Void)?
     var onRecordingChanged: (() -> Void)?
     var onDetectedCallChanged: (() -> Void)?
 
@@ -47,7 +48,6 @@ final class AppController: ObservableObject {
 
     func launch() {
         detector.start()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         // Anything a crash interrupted, plus anything still waiting, goes back in the queue.
         _ = store.recoverInterrupted()
         for meeting in store.meetings where meeting.status == .queued {
@@ -319,6 +319,8 @@ final class AppController: ObservableObject {
     }
 
     private func notifyDone(_ meeting: Meeting) {
+        // Asked here, with the first transcript, rather than at launch: the reason is obvious now.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         let content = UNMutableNotificationContent()
         content.title = "Transcript ready"
         content.body = meeting.title

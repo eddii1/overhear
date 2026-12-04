@@ -108,7 +108,7 @@ Then ask "summarize my last meeting", or use `/overhear:summarize`, `/overhear:f
 claude mcp add --scope user overhear -- /Applications/Overhear.app/Contents/MacOS/Overhear --mcp
 ```
 
-**Claude Desktop, Cursor and other clients:** add this to their MCP config (Claude Desktop: `~/Library/Application Support/Claude/claude_desktop_config.json`), or use **Settings > Automation > Connect…** to copy it:
+**Claude Desktop, Cursor and other clients:** add this to their MCP config (Claude Desktop: `~/Library/Application Support/Claude/claude_desktop_config.json`), or copy it from **Settings > Automation**:
 
 ```json
 {
@@ -138,7 +138,7 @@ curl -s -X POST "$MY_WEBHOOK_URL" --data-binary @"$OVERHEAR_TRANSCRIPT"
 
 ## Choose the speech model
 
-**Settings > Model**:
+**Settings > Transcription**:
 
 | Model | Languages | Download | Notes |
 |---|---|---|---|

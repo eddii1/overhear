@@ -26,7 +26,12 @@ enum Snapshots {
                 warning: "Call audio is silent. Check System Settings > Privacy & Security > Screen & System Audio Recording.")
             save(RecordingPill(controller: controller), dark: dark, to: dir.appendingPathComponent("pill-warning-\(suffix).png"))
 
-            save(SettingsView(settings: controller.settings), dark: dark, to: dir.appendingPathComponent("settings-\(suffix).png"))
+            save(GeneralSettings(settings: controller.settings, shortcutRegistered: true), dark: dark,
+                 to: dir.appendingPathComponent("settings-general-\(suffix).png"))
+            save(TranscriptionSettings(settings: controller.settings), dark: dark,
+                 to: dir.appendingPathComponent("settings-transcription-\(suffix).png"))
+            save(AutomationSettings(settings: controller.settings), dark: dark,
+                 to: dir.appendingPathComponent("settings-automation-\(suffix).png"))
             save(LibraryView(controller: controller, store: controller.store, selection: .constant(selection)),
                  dark: dark, size: NSSize(width: 1040, height: 680), to: dir.appendingPathComponent("library-\(suffix).png"),
                  settle: 1.5)

@@ -20,7 +20,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var timer: Timer?
     private var cancellables: Set<AnyCancellable> = []
 
-    var openSettings: (() -> Void)?
 
     init(controller: AppController) {
         self.controller = controller
@@ -164,7 +163,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func toggleRecording() { controller.toggleRecording() }
     @objc private func openLibrary() { controller.showLibrary?(nil) }
-    @objc private func showSettings() { openSettings?() }
+    @objc private func showSettings() { controller.showSettings?() }
     @objc private func openMeeting(_ sender: NSMenuItem) {
         controller.showLibrary?(sender.representedObject as? String)
     }

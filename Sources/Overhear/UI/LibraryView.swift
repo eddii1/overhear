@@ -28,18 +28,49 @@ struct LibraryView: View {
             }
             .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 400)
             .overlay {
-                if store.meetings.isEmpty {
-                    ContentUnavailableView(
-                        "No meetings yet", systemImage: "waveform",
-                        description: Text("Start a recording from the menu bar, or join a call."))
+                if !query.isEmpty && filtered.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                }
+            }
+            .toolbar {
+                ToolbarItem {
+                    Button {
+                        controller.toggleRecording()
+                    } label: {
+                        Label(controller.recording == nil ? "Record" : "Stop",
+                              systemImage: controller.recording == nil ? "record.circle" : "stop.circle.fill")
+                    }
+                    .foregroundStyle(controller.recording == nil ? Color.primary : Color.red)
+                    .help(controller.recording == nil ? "Start recording (⌃⌥⌘R)" : "Stop recording (⌃⌥⌘R)")
+                }
+                ToolbarItem {
+                    Button {
+                        controller.showSettings?()
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                    .help("Settings (⌘,)")
                 }
             }
         } detail: {
-            if let id = selection, let meeting = store.meeting(id) {
-                MeetingDetail(controller: controller, meeting: meeting)
-                    .id(id)
-            } else {
-                ContentUnavailableView("Select a meeting", systemImage: "text.bubble")
+            Group {
+                if let id = selection, let meeting = store.meeting(id) {
+                    MeetingDetail(controller: controller, meeting: meeting)
+                        .id(id)
+                } else if store.meetings.isEmpty {
+                    ContentUnavailableView {
+                        Label("No meetings yet", systemImage: "waveform")
+                    } description: {
+                        Text("Overhear waits in the menu bar and offers to record when a call app starts using your microphone. Or press ⌃⌥⌘R.")
+                    } actions: {
+                        Button("Start Recording") { controller.toggleRecording() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Settings…") { controller.showSettings?() }
+                            .buttonStyle(.link)
+                    }
+                } else {
+                    ContentUnavailableView("Select a meeting", systemImage: "text.bubble")
+                }
             }
         }
         .frame(minWidth: 820, minHeight: 520)
@@ -156,6 +187,8 @@ private struct MeetingDetail: View {
     @State private var turns: [Turn] = []
     @State private var loaded = false
     @State private var confirmDelete = false
+    @State private var copied = false
+    @FocusState private var titleFocused: Bool
     @StateObject private var player = MeetingPlayer()
 
     var body: some View {
@@ -175,7 +208,57 @@ private struct MeetingDetail: View {
         .onChange(of: meeting.status) { _, status in
             if status == .done { loadTranscript() }
         }
-        .onDisappear { player.stop() }
+        .onChange(of: meeting.title) { _, newTitle in
+            if !titleFocused { title = newTitle }
+        }
+        .onDisappear {
+            commitTitle()
+            player.stop()
+        }
+        .navigationTitle(meeting.title)
+        .toolbar(removing: .title)
+        .toolbar {
+            if #available(macOS 26, *) {
+                ToolbarSpacer(.flexible)
+            }
+            ToolbarItemGroup {
+                Button {
+                    copyTranscript()
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .disabled(turns.isEmpty)
+                .help("Copy the transcript as Markdown")
+                Button {
+                    controller.exportNow(meeting.id)
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .disabled(meeting.status != .done)
+                .help(meeting.status == .done
+                    ? "Save transcript.md to \((controller.settings.exportFolder as NSString).abbreviatingWithTildeInPath)"
+                    : "Available when the transcript is ready")
+                Menu {
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([controller.store.files.folder(meeting.id)])
+                    }
+                    Button("Transcribe Again") { controller.retranscribe(meeting.id) }
+                        .disabled(meeting.status == .recording || meeting.status == .transcribing)
+                    Divider()
+                    Button("Move to Trash…", role: .destructive) { confirmDelete = true }
+                        .disabled(meeting.status == .recording)
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+                .menuIndicator(.hidden)
+                .help("More")
+            }
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
         .confirmationDialog("Move this meeting to the Trash?", isPresented: $confirmDelete) {
             Button("Move to Trash", role: .destructive) { controller.store.delete(meeting.id) }
         } message: {
@@ -188,7 +271,14 @@ private struct MeetingDetail: View {
             TextField("Title", text: $title)
                 .textFieldStyle(.plain)
                 .font(.system(size: 20, weight: .semibold))
-                .onSubmit { controller.rename(meeting.id, to: title) }
+                .focused($titleFocused)
+                .onSubmit { commitTitle() }
+                .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
+                .onExitCommand {
+                    title = meeting.title
+                    titleFocused = false
+                }
+                .help("Click to rename")
             Text(info)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
@@ -205,30 +295,6 @@ private struct MeetingDetail: View {
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button {
-                    copyTranscript()
-                } label: { Label("Copy", systemImage: "doc.on.doc") }
-                    .disabled(turns.isEmpty)
-                Button {
-                    controller.exportNow(meeting.id)
-                } label: { Label("Export", systemImage: "square.and.arrow.up") }
-                    .disabled(meeting.status != .done)
-                    .help("Write transcript.md to \(controller.settings.exportFolder)")
-                Menu {
-                    Button("Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([controller.store.files.folder(meeting.id)])
-                    }
-                    Button("Transcribe Again") { controller.retranscribe(meeting.id) }
-                        .disabled(meeting.status == .recording || meeting.status == .transcribing)
-                    Divider()
-                    Button("Move to Trash…", role: .destructive) { confirmDelete = true }
-                        .disabled(meeting.status == .recording)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
             }
             .controlSize(.small)
         }
@@ -237,20 +303,47 @@ private struct MeetingDetail: View {
     @ViewBuilder private var statusLine: some View {
         switch meeting.status {
         case .recording:
-            Label("Recording…", systemImage: "record.circle").foregroundStyle(.red).font(.system(size: 12))
+            HStack(spacing: 8) {
+                Label("Recording", systemImage: "record.circle.fill").foregroundStyle(.red)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(StatusItemController.elapsed(since: meeting.startedAt)).monospacedDigit()
+                }
+                Button("Stop") { controller.stopRecording() }.controlSize(.small)
+            }
+            .font(.system(size: 12))
         case .queued:
             Label("Waiting to be transcribed", systemImage: "clock").foregroundStyle(.secondary).font(.system(size: 12))
         case .transcribing:
             HStack(spacing: 8) {
-                ProgressView(value: controller.progress[meeting.id] ?? 0).frame(width: 200)
+                Group {
+                    if controller.modelStatus == nil, let progress = controller.progress[meeting.id] {
+                        ProgressView(value: progress)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .progressViewStyle(.linear)
+                .frame(width: 160)
                 Text(controller.modelStatus ?? "Transcribing on this Mac")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
         case .failed:
-            HStack(spacing: 8) {
-                Label(meeting.error ?? "Transcription failed", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange).font(.system(size: 12))
-                Button("Try Again") { controller.retranscribe(meeting.id) }.controlSize(.small)
+            let message = Label(meeting.error ?? "Transcription failed", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .font(.system(size: 12))
+                .lineLimit(2)
+                .textSelection(.enabled)
+                .help(meeting.error ?? "")
+            let buttons = HStack(spacing: 8) {
+                Button("Try Again") { controller.retranscribe(meeting.id) }
+                if controller.settings.engineID != EngineChoice.parakeetID {
+                    Button("Settings…") { controller.showSettings?() }
+                }
+            }
+            .controlSize(.small)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { message; buttons }
+                VStack(alignment: .leading, spacing: 6) { message; buttons }
             }
         case .done:
             EmptyView()
@@ -280,15 +373,19 @@ private struct MeetingDetail: View {
                     ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
                         TurnRow(turn: turn,
                                 name: turn.role == .mic ? controller.settings.myName : controller.settings.othersName,
+                                nameWidth: nameWidth,
                                 active: player.isPlaying && player.currentTime >= turn.start && player.currentTime < turn.end + 1) {
                             player.play(from: turn.start)
                         }
                     }
                 }
-                .padding(.horizontal, 24)
+                .frame(maxWidth: 760, alignment: .leading)
+                .padding(.horizontal, 18)
                 .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .textSelection(.enabled)
             }
+            .background(Color(nsColor: .textBackgroundColor))
         }
     }
 
@@ -309,12 +406,32 @@ private struct MeetingDetail: View {
         let text = controller.store.files.markdown(meeting.id) ?? ""
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+    }
+
+    private func commitTitle() {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            title = meeting.title
+            return
+        }
+        if trimmed != meeting.title { controller.rename(meeting.id, to: trimmed) }
+    }
+
+    /// Wide enough for the longer speaker name, so names are never clipped.
+    private var nameWidth: CGFloat {
+        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let widest = [controller.settings.myName, controller.settings.othersName]
+            .map { ($0 as NSString).size(withAttributes: [.font: font]).width }
+            .max() ?? 40
+        return min(max(ceil(widest) + 4, 40), 120)
     }
 }
 
 private struct TurnRow: View {
     var turn: Turn
     var name: String
+    var nameWidth: CGFloat
     var active: Bool
     var seek: () -> Void
 
@@ -327,11 +444,11 @@ private struct TurnRow: View {
             }
             .buttonStyle(.plain)
             .help("Play from here")
-            .frame(width: 52, alignment: .trailing)
+            .frame(width: 52, alignment: .leading)
             Text(name)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(turn.role == .mic ? Color.blue : Color.orange)
-                .frame(width: 60, alignment: .leading)
+                .frame(width: nameWidth, alignment: .leading)
                 .lineLimit(1)
             Text(turn.text)
                 .font(.system(size: 13))

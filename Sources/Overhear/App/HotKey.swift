@@ -6,6 +6,8 @@ final class HotKey {
     private var ref: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private let action: () -> Void
+    /// False when another app already owns the shortcut.
+    private(set) var isRegistered = false
 
     /// Default: Control-Option-Command-R.
     init(keyCode: UInt32 = UInt32(kVK_ANSI_R),
@@ -20,7 +22,7 @@ final class HotKey {
             return noErr
         }, 1, &spec, context, &handler)
         let id = EventHotKeyID(signature: OSType(0x4F56_4852), id: 1)  // "OVHR"
-        RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+        isRegistered = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref) == noErr
     }
 
     deinit {
